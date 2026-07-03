@@ -111,7 +111,35 @@ export async function syncDraw(ties: ScrapedBracketTie[]): Promise<number> {
           AND m.bracket_slot IS DISTINCT FROM ${tie.slot}
       `;
       updated += rows.count;
-      await sql`DELETE FROM matches WHERE id = ${placeholderId}`;
+      const claimed = await sql`
+        SELECT id FROM matches
+        WHERE stage = ${stage} AND bracket_slot = ${tie.slot} AND id != ${placeholderId}
+      `;
+      if (claimed.length > 0) {
+        await sql`DELETE FROM matches WHERE id = ${placeholderId}`;
+      } else {
+        // Tie decided on the draw page but absent from results (pagination
+        // gaps happen) — persist it from draw data so the bracket is complete.
+        const hs = tie.homeScore != null ? Number(tie.homeScore) : null;
+        const as_ = tie.awayScore != null ? Number(tie.awayScore) : null;
+        const hp = tie.homePens != null ? Number(tie.homePens) : null;
+        const ap = tie.awayPens != null ? Number(tie.awayPens) : null;
+        await sql`
+          INSERT INTO matches (id, stage, bracket_slot, status,
+                               home_team_id, away_team_id,
+                               home_placeholder, away_placeholder,
+                               home_score, away_score, home_pens, away_pens, winner, raw)
+          VALUES (${placeholderId}, ${stage}, ${tie.slot}, 'FINISHED',
+                  (SELECT id FROM teams WHERE lower(name) = ${norm(tie.homeName)} LIMIT 1),
+                  (SELECT id FROM teams WHERE lower(name) = ${norm(tie.awayName)} LIMIT 1),
+                  ${tie.homeName}, ${tie.awayName},
+                  ${hs}, ${as_}, ${hp}, ${ap}, ${tie.winnerSide}, ${JSON.stringify(tie)})
+          ON CONFLICT (id) DO UPDATE SET
+            home_score = EXCLUDED.home_score, away_score = EXCLUDED.away_score,
+            home_pens = EXCLUDED.home_pens, away_pens = EXCLUDED.away_pens,
+            winner = EXCLUDED.winner, raw = EXCLUDED.raw, last_updated = now()
+        `;
+      }
     } else {
       // Check a real match hasn't already claimed this slot (e.g. via fixtures).
       const existing = await sql`

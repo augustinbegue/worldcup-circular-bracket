@@ -8,43 +8,43 @@
 		pos: NodePos;
 		teams: Record<string, Team>;
 		crestR?: number;
+		onhover?: (match: Match, anchor: { x: number; y: number } | null) => void;
+		onselect?: (match: Match, anchor: { x: number; y: number }) => void;
 	}
-	let { match, pos, teams, crestR = 13 }: Props = $props();
+	let { match, pos, teams, crestR = 13, onhover, onselect }: Props = $props();
 
 	const home = $derived(match.homeTeamId ? teams[match.homeTeamId] : null);
 	const away = $derived(match.awayTeamId ? teams[match.awayTeamId] : null);
-	const live = $derived(match.status === 'LIVE' || match.status === 'IN_PLAY' || match.status === 'PAUSED');
+	const live = $derived(['LIVE', 'IN_PLAY', 'PAUSED'].includes(match.status));
 	const finished = $derived(match.status === 'FINISHED');
 
-	// Offset the two crests perpendicular to the radius so pairs hug the ring.
+	// Offset the two flags perpendicular to the radius so pairs hug the ring.
 	const sep = $derived(crestR + 3);
 	const homeP = $derived(polar(pos.radius, pos.angle - (sep / Math.max(pos.radius, 1)) * 57.3));
 	const awayP = $derived(polar(pos.radius, pos.angle + (sep / Math.max(pos.radius, 1)) * 57.3));
 
-	const score = $derived(
-		match.homeScore != null && match.awayScore != null
-			? `${match.homeScore} – ${match.awayScore}`
-			: null
-	);
-	const pens = $derived(
-		match.homePens != null && match.awayPens != null ? `(${match.homePens}–${match.awayPens})` : null
-	);
+	// Square flag inscribed in the circular medallion.
+	const flagSide = $derived(crestR * Math.SQRT2);
 	const clipBase = $derived(`clip-${match.id}`);
 </script>
 
-{#snippet crest(team: Team | null, placeholder: string | null, p: { x: number; y: number }, side: 'HOME' | 'AWAY')}
+{#snippet flag(team: Team | null, placeholder: string | null, p: { x: number; y: number }, side: 'HOME' | 'AWAY')}
 	{@const won = finished && match.winner === side}
 	{@const lost = finished && match.winner != null && match.winner !== side}
 	<g class="crest" class:lost transform="translate({p.x} {p.y})">
 		<circle r={crestR + 2} class="crest-ring" class:won />
 		{#if team?.crestB64}
-			<clipPath id="{clipBase}-{side}"><circle r={crestR} /></clipPath>
+			<!-- square flag, cropped (slice) and inscribed in the medallion -->
+			<clipPath id="{clipBase}-{side}">
+				<rect x={-flagSide / 2} y={-flagSide / 2} width={flagSide} height={flagSide} rx="2" />
+			</clipPath>
+			<circle r={crestR} class="crest-bg" />
 			<image
 				href={team.crestB64}
-				x={-crestR}
-				y={-crestR}
-				width={crestR * 2}
-				height={crestR * 2}
+				x={-flagSide / 2}
+				y={-flagSide / 2}
+				width={flagSide}
+				height={flagSide}
 				clip-path="url(#{clipBase}-{side})"
 				preserveAspectRatio="xMidYMid slice"
 			/>
@@ -56,20 +56,32 @@
 	</g>
 {/snippet}
 
-<g class="match-node">
-	{@render crest(home, match.homePlaceholder, homeP, 'HOME')}
-	{@render crest(away, match.awayPlaceholder, awayP, 'AWAY')}
-	{#if score}
-		<g transform="translate({pos.x} {pos.y})">
-			<text class="score" class:live dy={crestR + 14}>{score}{#if pens}<tspan class="pens"> {pens}</tspan>{/if}</text>
-		</g>
-	{/if}
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<g
+	class="match-node"
+	role="button"
+	tabindex="-1"
+	onmouseenter={() => onhover?.(match, { x: pos.x, y: pos.y })}
+	onmouseleave={() => onhover?.(match, null)}
+	onclick={() => onselect?.(match, { x: pos.x, y: pos.y })}
+>
+	{@render flag(home, match.homePlaceholder, homeP, 'HOME')}
+	{@render flag(away, match.awayPlaceholder, awayP, 'AWAY')}
 	{#if live}
 		<circle cx={pos.x} cy={pos.y} r={3} class="live-dot" />
 	{/if}
+	<!-- generous invisible hit area -->
+	<circle cx={pos.x} cy={pos.y} r={sep + crestR + 4} class="hit" />
 </g>
 
 <style>
+	.match-node {
+		cursor: pointer;
+	}
+	.hit {
+		fill: transparent;
+		stroke: none;
+	}
 	.crest-ring {
 		fill: var(--bg-node);
 		stroke: var(--line);
@@ -78,6 +90,9 @@
 	.crest-ring.won {
 		stroke: var(--gold);
 		stroke-width: 1.6;
+	}
+	.crest-bg {
+		fill: #101016;
 	}
 	.crest.lost {
 		opacity: 0.35;
@@ -93,21 +108,6 @@
 		font-size: 11px;
 		text-anchor: middle;
 		font-family: var(--font-body);
-	}
-	.score {
-		fill: var(--text);
-		font-size: 11px;
-		font-weight: 600;
-		text-anchor: middle;
-		font-family: var(--font-body);
-		letter-spacing: 0.03em;
-	}
-	.score.live {
-		fill: var(--live);
-	}
-	.pens {
-		fill: var(--text-dim);
-		font-size: 9px;
 	}
 	.live-dot {
 		fill: var(--live);

@@ -1,0 +1,14 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web",
+      "runtimeExecutable": "bun",
+      "runtimeArgs": ["run", "--cwd", "apps/web", "dev", "--port", "5199"],
+      "port": 5199,
+      "env": {
+        "DATABASE_URL": "postgresql://wc2026:wc2026@localhost:5433/wc2026"
+      }
+    }
+  ]
+}
