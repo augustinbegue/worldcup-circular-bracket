@@ -1,10 +1,8 @@
 import type { Match, Stage } from '@wc2026/shared/types';
 
-export interface NodePos {
+export interface Pt {
   x: number;
   y: number;
-  angle: number; // degrees, 0 = top, clockwise
-  radius: number;
 }
 
 export const RING_RADIUS: Record<string, number> = {
@@ -12,7 +10,15 @@ export const RING_RADIUS: Record<string, number> = {
   ROUND_OF_16: 330,
   QUARTER_FINAL: 240,
   SEMI_FINAL: 155,
-  FINAL: 0,
+  FINAL: 80,
+};
+
+export const FLAG_RADIUS: Record<string, number> = {
+  ROUND_OF_32: 17,
+  ROUND_OF_16: 16,
+  QUARTER_FINAL: 15,
+  SEMI_FINAL: 14,
+  FINAL: 14,
 };
 
 export const KNOCKOUT_ORDER: Stage[] = [
@@ -23,7 +29,7 @@ export const KNOCKOUT_ORDER: Stage[] = [
   'FINAL',
 ];
 
-const SLOTS: Record<string, number> = {
+const MATCHES: Record<string, number> = {
   ROUND_OF_32: 16,
   ROUND_OF_16: 8,
   QUARTER_FINAL: 4,
@@ -32,65 +38,72 @@ const SLOTS: Record<string, number> = {
 };
 
 /** Polar -> cartesian; angle in degrees, 0 at 12 o'clock, clockwise. */
-export function polar(radius: number, angleDeg: number): { x: number; y: number } {
+export function polar(radius: number, angleDeg: number): Pt {
   const rad = ((angleDeg - 90) * Math.PI) / 180;
   return { x: radius * Math.cos(rad), y: radius * Math.sin(rad) };
 }
 
 /**
- * Angle of a match node. R32 slots are spread evenly around the circle;
- * each parent sits at the midpoint of its two children's angles.
- * A small seam gap at the top keeps the two bracket halves readable.
+ * Every team occupies one vertex on its stage's ring. A stage with M matches
+ * has 2M vertices; match k owns vertices 2k (home) and 2k+1 (away).
  */
-export function slotAngle(stage: Stage, slot: number): number {
-  const leaves = SLOTS.ROUND_OF_32;
-  const step = 360 / leaves;
-  // Which leaf-range does this node span?
-  const span = leaves / (SLOTS[stage] ?? 1);
-  const firstLeaf = slot * span;
-  const centerLeaf = firstLeaf + (span - 1) / 2;
-  return (centerLeaf + 0.5) * step;
+export function teamAngle(stage: Stage, matchSlot: number, side: 'HOME' | 'AWAY'): number {
+  const positions = 2 * (MATCHES[stage] ?? 1);
+  const idx = matchSlot * 2 + (side === 'AWAY' ? 1 : 0);
+  return ((idx + 0.5) * 360) / positions;
 }
 
-export function nodePos(stage: Stage, slot: number): NodePos {
-  const radius = RING_RADIUS[stage] ?? 0;
-  const angle = stage === 'FINAL' ? 0 : slotAngle(stage, slot);
-  return { ...polar(radius, angle), angle, radius };
+export function teamPos(stage: Stage, matchSlot: number, side: 'HOME' | 'AWAY'): Pt {
+  return polar(RING_RADIUS[stage] ?? 0, teamAngle(stage, matchSlot, side));
+}
+
+/** Midpoint of a match's chord — anchor for popovers / live dot. */
+export function matchCenter(stage: Stage, matchSlot: number): Pt {
+  const h = teamPos(stage, matchSlot, 'HOME');
+  const a = teamPos(stage, matchSlot, 'AWAY');
+  return { x: (h.x + a.x) / 2, y: (h.y + a.y) / 2 };
 }
 
 /**
- * SVG path from a child node to its parent: radial segment inward to the
- * parent ring, then an arc along the parent ring to the parent's angle.
+ * The winner of match k at stage N advances to vertex k of stage N+1
+ * (vertex index = child match slot, since parent match floor(k/2)
+ * side k%2 == vertex 2*floor(k/2) + k%2 == k).
  */
-export function connectorPath(childStage: Stage, childSlot: number): string | null {
-  const idx = KNOCKOUT_ORDER.indexOf(childStage);
+export function advanceTarget(stage: Stage, matchSlot: number): Pt | null {
+  const idx = KNOCKOUT_ORDER.indexOf(stage);
   if (idx < 0 || idx >= KNOCKOUT_ORDER.length - 1) return null;
   const parentStage = KNOCKOUT_ORDER[idx + 1];
-  const child = nodePos(childStage, childSlot);
-  const parent = nodePos(parentStage, Math.floor(childSlot / 2));
-  const touchdown = polar(parent.radius, child.angle);
-  if (parent.radius === 0) {
-    return `M ${child.x} ${child.y} L 0 0`;
-  }
-  const sweep = parent.angle > child.angle ? 1 : 0;
-  return (
-    `M ${child.x} ${child.y} L ${touchdown.x} ${touchdown.y} ` +
-    `A ${parent.radius} ${parent.radius} 0 0 ${sweep} ${parent.x} ${parent.y}`
-  );
+  return teamPos(parentStage, Math.floor(matchSlot / 2), matchSlot % 2 === 0 ? 'HOME' : 'AWAY');
 }
 
 export interface BracketNode {
   match: Match;
-  pos: NodePos;
-  connector: string | null;
+  home: Pt;
+  away: Pt;
+  center: Pt;
+  /** straight line from the winner's flag to its vertex in the next round */
+  advance: { from: Pt; to: Pt } | null;
 }
 
 export function layoutBracket(matches: Match[]): BracketNode[] {
   return matches
-    .filter((m) => m.stage !== 'GROUP' && m.stage !== 'THIRD_PLACE' && m.bracketSlot != null)
-    .map((m) => ({
-      match: m,
-      pos: nodePos(m.stage, m.bracketSlot!),
-      connector: connectorPath(m.stage, m.bracketSlot!),
-    }));
+    .filter((m) => KNOCKOUT_ORDER.includes(m.stage) && m.bracketSlot != null)
+    .map((m) => {
+      const slot = m.bracketSlot!;
+      const home = teamPos(m.stage, slot, 'HOME');
+      const away = teamPos(m.stage, slot, 'AWAY');
+      const target = advanceTarget(m.stage, slot);
+      const winnerPt =
+        m.winner === 'HOME' ? home : m.winner === 'AWAY' ? away : null;
+      return {
+        match: m,
+        home,
+        away,
+        center: matchCenter(m.stage, slot),
+        advance:
+          m.status === 'FINISHED' && winnerPt && target
+            ? { from: winnerPt, to: target }
+            : null,
+      };
+    });
 }

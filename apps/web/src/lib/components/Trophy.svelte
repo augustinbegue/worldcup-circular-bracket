@@ -7,8 +7,8 @@
 			<stop offset="100%" stop-color="var(--gold)" stop-opacity="0" />
 		</radialGradient>
 	</defs>
-	<circle r="110" fill="url(#trophy-glow)" />
-	<image href="/wctrophy.png" x="-45" y="-55" width="90" height="110" preserveAspectRatio="xMidYMid meet" />
+	<circle r="130" fill="url(#trophy-glow)" />
+	<image href="/wctrophy.png" x="-70" y="-85" width="140" height="170" preserveAspectRatio="xMidYMid meet" />
 </g>
 
 <style>

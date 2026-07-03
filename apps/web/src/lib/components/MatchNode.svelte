@@ -1,55 +1,44 @@
 <script lang="ts">
 	import type { Match, Team } from '@wc2026/shared/types';
-	import type { NodePos } from '$lib/bracket/layout';
-	import { polar } from '$lib/bracket/layout';
+	import type { BracketNode, Pt } from '$lib/bracket/layout';
+	import { FLAG_RADIUS } from '$lib/bracket/layout';
 
 	interface Props {
-		match: Match;
-		pos: NodePos;
+		node: BracketNode;
 		teams: Record<string, Team>;
-		crestR?: number;
-		onhover?: (match: Match, anchor: { x: number; y: number } | null) => void;
-		onselect?: (match: Match, anchor: { x: number; y: number }) => void;
+		onhover?: (match: Match, anchor: Pt | null) => void;
+		onselect?: (match: Match, anchor: Pt) => void;
 	}
-	let { match, pos, teams, crestR = 13, onhover, onselect }: Props = $props();
+	let { node, teams, onhover, onselect }: Props = $props();
 
+	const match = $derived(node.match);
 	const home = $derived(match.homeTeamId ? teams[match.homeTeamId] : null);
 	const away = $derived(match.awayTeamId ? teams[match.awayTeamId] : null);
 	const live = $derived(['LIVE', 'IN_PLAY', 'PAUSED'].includes(match.status));
 	const finished = $derived(match.status === 'FINISHED');
-
-	// Offset the two flags perpendicular to the radius so pairs hug the ring.
-	const sep = $derived(crestR + 3);
-	const homeP = $derived(polar(pos.radius, pos.angle - (sep / Math.max(pos.radius, 1)) * 57.3));
-	const awayP = $derived(polar(pos.radius, pos.angle + (sep / Math.max(pos.radius, 1)) * 57.3));
-
-	// Square flag inscribed in the circular medallion.
-	const flagSide = $derived(crestR * Math.SQRT2);
+	const flagR = $derived(FLAG_RADIUS[match.stage] ?? 15);
 	const clipBase = $derived(`clip-${match.id}`);
 </script>
 
-{#snippet flag(team: Team | null, placeholder: string | null, p: { x: number; y: number }, side: 'HOME' | 'AWAY')}
+{#snippet flag(team: Team | null, placeholder: string | null, p: Pt, side: 'HOME' | 'AWAY')}
 	{@const won = finished && match.winner === side}
 	{@const lost = finished && match.winner != null && match.winner !== side}
 	<g class="crest" class:lost transform="translate({p.x} {p.y})">
-		<circle r={crestR + 2} class="crest-ring" class:won />
 		{#if team?.crestB64}
-			<!-- square flag, cropped (slice) and inscribed in the medallion -->
-			<clipPath id="{clipBase}-{side}">
-				<rect x={-flagSide / 2} y={-flagSide / 2} width={flagSide} height={flagSide} rx="2" />
-			</clipPath>
-			<circle r={crestR} class="crest-bg" />
+			<!-- square flag cropped to fully cover the circular vertex -->
+			<clipPath id="{clipBase}-{side}"><circle r={flagR} /></clipPath>
 			<image
 				href={team.crestB64}
-				x={-flagSide / 2}
-				y={-flagSide / 2}
-				width={flagSide}
-				height={flagSide}
+				x={-flagR}
+				y={-flagR}
+				width={flagR * 2}
+				height={flagR * 2}
 				clip-path="url(#{clipBase}-{side})"
 				preserveAspectRatio="xMidYMid slice"
 			/>
+			<circle r={flagR} class="crest-ring" class:won />
 		{:else}
-			<circle r={crestR} class="crest-empty" />
+			<circle r={flagR} class="crest-empty" />
 			<text class="tbd" dy="1">?</text>
 		{/if}
 		<title>{team?.name ?? placeholder ?? 'TBD'}</title>
@@ -61,38 +50,39 @@
 	class="match-node"
 	role="button"
 	tabindex="-1"
-	onmouseenter={() => onhover?.(match, { x: pos.x, y: pos.y })}
+	onmouseenter={() => onhover?.(match, node.center)}
 	onmouseleave={() => onhover?.(match, null)}
-	onclick={() => onselect?.(match, { x: pos.x, y: pos.y })}
+	onclick={() => onselect?.(match, node.center)}
 >
-	{@render flag(home, match.homePlaceholder, homeP, 'HOME')}
-	{@render flag(away, match.awayPlaceholder, awayP, 'AWAY')}
+	<!-- chord joining the two countries of the match -->
+	<line x1={node.home.x} y1={node.home.y} x2={node.away.x} y2={node.away.y} class="chord" class:live />
+	{@render flag(home, match.homePlaceholder, node.home, 'HOME')}
+	{@render flag(away, match.awayPlaceholder, node.away, 'AWAY')}
 	{#if live}
-		<circle cx={pos.x} cy={pos.y} r={3} class="live-dot" />
+		<circle cx={node.center.x} cy={node.center.y} r={3.5} class="live-dot" />
 	{/if}
-	<!-- generous invisible hit area -->
-	<circle cx={pos.x} cy={pos.y} r={sep + crestR + 4} class="hit" />
 </g>
 
 <style>
 	.match-node {
 		cursor: pointer;
 	}
-	.hit {
-		fill: transparent;
-		stroke: none;
+	.chord {
+		stroke: var(--line);
+		stroke-width: 1.2;
+	}
+	.chord.live {
+		stroke: var(--live);
+		stroke-opacity: 0.7;
 	}
 	.crest-ring {
-		fill: var(--bg-node);
+		fill: none;
 		stroke: var(--line);
 		stroke-width: 1;
 	}
 	.crest-ring.won {
 		stroke: var(--gold);
-		stroke-width: 1.6;
-	}
-	.crest-bg {
-		fill: #101016;
+		stroke-width: 1.8;
 	}
 	.crest.lost {
 		opacity: 0.35;
@@ -105,7 +95,7 @@
 	}
 	.tbd {
 		fill: var(--text-dim);
-		font-size: 11px;
+		font-size: 12px;
 		text-anchor: middle;
 		font-family: var(--font-body);
 	}

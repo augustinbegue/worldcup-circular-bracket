@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { BracketData, Match } from '@wc2026/shared/types';
-	import { layoutBracket, RING_RADIUS } from '$lib/bracket/layout';
+	import { layoutBracket, type Pt } from '$lib/bracket/layout';
 	import MatchNode from './MatchNode.svelte';
 	import MatchPopover from './MatchPopover.svelte';
 	import Trophy from './Trophy.svelte';
@@ -13,27 +13,16 @@
 	const nodes = $derived(layoutBracket(bracket.matches));
 	const final = $derived(bracket.matches.find((m) => m.stage === 'FINAL'));
 
-	interface Anchor {
-		x: number;
-		y: number;
-	}
-	let hovered = $state<{ match: Match; anchor: Anchor } | null>(null);
-	let pinned = $state<{ match: Match; anchor: Anchor } | null>(null);
+	let hovered = $state<{ match: Match; anchor: Pt } | null>(null);
+	let pinned = $state<{ match: Match; anchor: Pt } | null>(null);
 	const popover = $derived(pinned ?? hovered);
 
-	function onhover(match: Match, anchor: Anchor | null) {
+	function onhover(match: Match, anchor: Pt | null) {
 		hovered = anchor ? { match, anchor } : null;
 	}
-	function onselect(match: Match, anchor: Anchor) {
+	function onselect(match: Match, anchor: Pt) {
 		pinned = pinned?.match.id === match.id ? null : { match, anchor };
 	}
-
-	function winnerAdvanced(m: Match): boolean {
-		return m.status === 'FINISHED' && m.winner != null;
-	}
-
-	const crestR = (stage: string) =>
-		stage === 'ROUND_OF_32' ? 13 : stage === 'ROUND_OF_16' ? 12 : 11;
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -49,13 +38,16 @@
 
 		<circle r="500" fill="url(#field-glow)" pointer-events="none" />
 
-		{#each Object.values(RING_RADIUS).filter((r) => r > 0) as r}
-			<circle {r} class="guide-ring" />
-		{/each}
-
+		<!-- winner advancement lines under everything else -->
 		{#each nodes as node (node.match.id)}
-			{#if node.connector}
-				<path d={node.connector} class="connector" class:advanced={winnerAdvanced(node.match)} />
+			{#if node.advance}
+				<line
+					x1={node.advance.from.x}
+					y1={node.advance.from.y}
+					x2={node.advance.to.x}
+					y2={node.advance.to.y}
+					class="advance"
+				/>
 			{/if}
 		{/each}
 
@@ -64,19 +56,12 @@
 			{@const champId = final.winner === 'HOME' ? final.homeTeamId : final.awayTeamId}
 			{@const champ = champId ? bracket.teams[champId] : null}
 			{#if champ}
-				<text class="champion" y="64">{champ.name.toUpperCase()}</text>
+				<text class="champion" y="150">{champ.name.toUpperCase()}</text>
 			{/if}
 		{/if}
 
 		{#each nodes as node (node.match.id)}
-			<MatchNode
-				match={node.match}
-				pos={node.pos}
-				teams={bracket.teams}
-				crestR={crestR(node.match.stage)}
-				{onhover}
-				{onselect}
-			/>
+			<MatchNode {node} teams={bracket.teams} {onhover} {onselect} />
 		{/each}
 	</svg>
 
@@ -101,28 +86,17 @@
 		height: auto;
 		display: block;
 	}
-	.guide-ring {
-		fill: none;
-		stroke: var(--line);
-		stroke-opacity: 0.25;
-		stroke-dasharray: 1 6;
-		pointer-events: none;
-	}
-	.connector {
-		fill: none;
-		stroke: var(--line);
-		stroke-width: 1;
-		pointer-events: none;
-	}
-	.connector.advanced {
+	.advance {
 		stroke: var(--gold-dim);
-		stroke-width: 1.4;
+		stroke-width: 1.3;
+		stroke-opacity: 0.85;
+		pointer-events: none;
 	}
 	.champion {
 		fill: var(--gold);
 		text-anchor: middle;
 		font-family: var(--font-display);
-		font-size: 15px;
+		font-size: 16px;
 		font-weight: 700;
 		letter-spacing: 0.25em;
 	}

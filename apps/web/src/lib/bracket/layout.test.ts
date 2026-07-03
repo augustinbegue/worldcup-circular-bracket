@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { connectorPath, nodePos, polar, slotAngle } from './layout';
+import { advanceTarget, matchCenter, polar, teamAngle, teamPos } from './layout';
 
 describe('polar', () => {
   test('0deg is straight up', () => {
@@ -14,40 +14,30 @@ describe('polar', () => {
   });
 });
 
-describe('slotAngle', () => {
-  test('R32 slots are evenly spaced', () => {
-    const step = 360 / 16;
+describe('teamAngle', () => {
+  test('R32 has 32 evenly spaced vertices', () => {
+    const step = 360 / 32;
+    expect(teamAngle('ROUND_OF_32', 0, 'HOME')).toBeCloseTo(0.5 * step);
+    expect(teamAngle('ROUND_OF_32', 0, 'AWAY')).toBeCloseTo(1.5 * step);
+    expect(teamAngle('ROUND_OF_32', 15, 'AWAY')).toBeCloseTo(31.5 * step);
+  });
+  test('advance target sits between the two feeding chords', () => {
+    // winner of R32 match k lands on R16 vertex k
     for (let k = 0; k < 16; k++) {
-      expect(slotAngle('ROUND_OF_32', k)).toBeCloseTo((k + 0.5) * step);
+      const target = advanceTarget('ROUND_OF_32', k)!;
+      const expected = teamPos('ROUND_OF_16', Math.floor(k / 2), k % 2 === 0 ? 'HOME' : 'AWAY');
+      expect(target.x).toBeCloseTo(expected.x);
+      expect(target.y).toBeCloseTo(expected.y);
     }
   });
-  test('parent sits at midpoint of children', () => {
-    for (let k = 0; k < 8; k++) {
-      const c0 = slotAngle('ROUND_OF_32', 2 * k);
-      const c1 = slotAngle('ROUND_OF_32', 2 * k + 1);
-      expect(slotAngle('ROUND_OF_16', k)).toBeCloseTo((c0 + c1) / 2);
-    }
-    expect(slotAngle('FINAL', 0)).toBeCloseTo(180);
+  test('final has no advance target', () => {
+    expect(advanceTarget('FINAL', 0)).toBeNull();
   });
-});
-
-describe('nodePos / connectorPath', () => {
-  test('final is centered', () => {
-    const p = nodePos('FINAL', 0);
-    expect(p.x).toBeCloseTo(0);
-    expect(p.y).toBeCloseTo(0);
-  });
-  test('every non-final knockout node has a connector', () => {
-    for (const [stage, n] of [
-      ['ROUND_OF_32', 16],
-      ['ROUND_OF_16', 8],
-      ['QUARTER_FINAL', 4],
-      ['SEMI_FINAL', 2],
-    ] as const) {
-      for (let k = 0; k < n; k++) {
-        expect(connectorPath(stage, k)).toBeTruthy();
-      }
-    }
-    expect(connectorPath('FINAL', 0)).toBeNull();
+  test('match center is chord midpoint', () => {
+    const c = matchCenter('SEMI_FINAL', 1);
+    const h = teamPos('SEMI_FINAL', 1, 'HOME');
+    const a = teamPos('SEMI_FINAL', 1, 'AWAY');
+    expect(c.x).toBeCloseTo((h.x + a.x) / 2);
+    expect(c.y).toBeCloseTo((h.y + a.y) / 2);
   });
 });
