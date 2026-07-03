@@ -80,7 +80,7 @@ async function extractRows(page: Page): Promise<ScrapedMatchRow[]> {
   });
 }
 
-async function scrapeList(target: 'results' | 'fixtures'): Promise<ScrapedMatchRow[]> {
+async function scrapeList(target: 'results' | 'fixtures' | 'live'): Promise<ScrapedMatchRow[]> {
   const url = `${BASE_URL}/${PAGES[target]}`;
   return withPage(url, async (page) => {
     await page.waitForSelector('.event__match', { timeout: 25_000 });
@@ -91,3 +91,6 @@ async function scrapeList(target: 'results' | 'fixtures'): Promise<ScrapedMatchR
 
 export const scrapeResults = () => scrapeList('results');
 export const scrapeFixtures = () => scrapeList('fixtures');
+// Base page; rows carry no event__round header (roundLabel is null), so these
+// are only usable for live status/score updates keyed by match id.
+export const scrapeLive = () => scrapeList('live');

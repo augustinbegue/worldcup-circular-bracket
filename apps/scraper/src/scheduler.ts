@@ -28,7 +28,7 @@ export async function runDaemon() {
     const live = await inLiveWindow().catch(() => false);
     try {
       if (live) {
-        await scrapeCycle(['results', 'fixtures']);
+        await scrapeCycle(['live', 'results', 'fixtures']);
       } else {
         // Idle: refresh everything, including bracket structure.
         await scrapeCycle(['results', 'fixtures', 'draw']);

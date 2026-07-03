@@ -91,6 +91,33 @@ export interface ParsedMatch {
 
 const int = (s: string | null) => (s != null && s !== '' && !Number.isNaN(Number(s)) ? Number(s) : null);
 
+export interface LiveUpdate {
+  id: string;
+  status: MatchStatus;
+  homeScore: number | null;
+  awayScore: number | null;
+  homePens: number | null;
+  awayPens: number | null;
+}
+
+/**
+ * The base/live page has no round header, so we can't derive stage — only
+ * update status + running score on the already-existing match row (keyed by
+ * id). Restricted to genuinely in-progress rows to avoid clobbering finished
+ * rows (which carry winner/stage the results page owns).
+ */
+export function parseLiveRow(row: ScrapedMatchRow): LiveUpdate | null {
+  if (!row.mid || !row.live) return null;
+  return {
+    id: row.mid,
+    status: deriveStatus(row),
+    homeScore: int(row.homeScore),
+    awayScore: int(row.awayScore),
+    homePens: int(row.homePens),
+    awayPens: int(row.awayPens),
+  };
+}
+
 export function parseMatchRow(row: ScrapedMatchRow): ParsedMatch | null {
   const stage = roundLabelToStage(row.roundLabel);
   if (!stage || !row.mid) return null;
