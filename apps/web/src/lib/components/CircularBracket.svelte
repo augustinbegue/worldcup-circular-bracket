@@ -94,9 +94,9 @@
 		pointer-events: none;
 	}
 	.advance.decided {
-		stroke: var(--gold-dim);
-		stroke-width: 1.3;
-		stroke-opacity: 0.85;
+		stroke: var(--gold);
+		stroke-width: 2.4;
+		stroke-opacity: 0.9;
 	}
 	.champion {
 		fill: var(--gold);

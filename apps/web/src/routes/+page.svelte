@@ -40,7 +40,7 @@
 	</header>
 	<CircularBracket {bracket} />
 	<footer>
-		<p>Updated {new Date(bracket.updatedAt).toLocaleTimeString()} · data via example</p>
+		<p>Updated {new Date(bracket.updatedAt).toLocaleTimeString()}</p>
 	</footer>
 </main>
 

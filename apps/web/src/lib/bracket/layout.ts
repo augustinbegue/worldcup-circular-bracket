@@ -74,6 +74,15 @@ export function chordPath(stage: Stage, matchSlot: number): string {
   return `M ${h.x} ${h.y} A ${r} ${r} 0 0 1 ${a.x} ${a.y}`;
 }
 
+/** Arc from the winner's flag to the chord center — the first leg of the winner path. */
+export function winnerArcPath(stage: Stage, matchSlot: number, side: 'HOME' | 'AWAY'): string {
+  const r = RING_RADIUS[stage] ?? 0;
+  const from = teamPos(stage, matchSlot, side);
+  const c = matchCenter(stage, matchSlot);
+  const sweep = side === 'HOME' ? 1 : 0;
+  return `M ${from.x} ${from.y} A ${r} ${r} 0 0 ${sweep} ${c.x} ${c.y}`;
+}
+
 /**
  * The winner of match k at stage N advances to vertex k of stage N+1
  * (vertex index = child match slot, since parent match floor(k/2)
