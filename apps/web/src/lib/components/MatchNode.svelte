@@ -2,6 +2,7 @@
 	import type { Match, Team } from '@wc2026/shared/types';
 	import type { BracketNode, Pt } from '$lib/bracket/layout';
 	import { FLAG_RADIUS } from '$lib/bracket/layout';
+	import { flagUrl } from '$lib/bracket/flags';
 
 	interface Props {
 		node: BracketNode;
@@ -23,9 +24,13 @@
 {#snippet flag(team: Team | null, placeholder: string | null, p: Pt, side: 'HOME' | 'AWAY')}
 	{@const won = finished && match.winner === side}
 	{@const lost = finished && match.winner != null && match.winner !== side}
+	{@const round = flagUrl(team?.name)}
 	<g class="crest" class:lost transform="translate({p.x} {p.y})">
-		{#if team?.crestB64}
-			<!-- square flag cropped to fully cover the circular vertex -->
+		{#if round}
+			<!-- circle-flags SVGs are full-bleed round flags -->
+			<image href={round} x={-flagR} y={-flagR} width={flagR * 2} height={flagR * 2} />
+			<circle r={flagR} class="crest-ring" class:won />
+		{:else if team?.crestB64}
 			<clipPath id="{clipBase}-{side}"><circle r={flagR} /></clipPath>
 			<image
 				href={team.crestB64}
@@ -54,8 +59,8 @@
 	onmouseleave={() => onhover?.(match, null)}
 	onclick={() => onselect?.(match, node.center)}
 >
-	<!-- chord joining the two countries of the match -->
-	<line x1={node.home.x} y1={node.home.y} x2={node.away.x} y2={node.away.y} class="chord" class:live />
+	<!-- arc along the ring joining the two countries -->
+	<path d={node.chord} class="chord" class:live />
 	{@render flag(home, match.homePlaceholder, node.home, 'HOME')}
 	{@render flag(away, match.awayPlaceholder, node.away, 'AWAY')}
 	{#if live}
@@ -68,6 +73,7 @@
 		cursor: pointer;
 	}
 	.chord {
+		fill: none;
 		stroke: var(--line);
 		stroke-width: 1.2;
 	}

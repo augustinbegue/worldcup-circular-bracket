@@ -57,11 +57,21 @@ export function teamPos(stage: Stage, matchSlot: number, side: 'HOME' | 'AWAY'):
   return polar(RING_RADIUS[stage] ?? 0, teamAngle(stage, matchSlot, side));
 }
 
-/** Midpoint of a match's chord — anchor for popovers / live dot. */
+/**
+ * Center of a match: on the ring, at the angle midway between its two
+ * vertices — the advancement line leaves radially (90° to the chord) from here.
+ */
 export function matchCenter(stage: Stage, matchSlot: number): Pt {
+  const mid = (teamAngle(stage, matchSlot, 'HOME') + teamAngle(stage, matchSlot, 'AWAY')) / 2;
+  return polar(RING_RADIUS[stage] ?? 0, mid);
+}
+
+/** Arc along the ring joining the two countries of a match. */
+export function chordPath(stage: Stage, matchSlot: number): string {
+  const r = RING_RADIUS[stage] ?? 0;
   const h = teamPos(stage, matchSlot, 'HOME');
   const a = teamPos(stage, matchSlot, 'AWAY');
-  return { x: (h.x + a.x) / 2, y: (h.y + a.y) / 2 };
+  return `M ${h.x} ${h.y} A ${r} ${r} 0 0 1 ${a.x} ${a.y}`;
 }
 
 /**
@@ -81,8 +91,9 @@ export interface BracketNode {
   home: Pt;
   away: Pt;
   center: Pt;
-  /** straight line from the winner's flag to its vertex in the next round */
-  advance: { from: Pt; to: Pt } | null;
+  chord: string;
+  /** radial line from the chord center to the match's vertex in the next round */
+  advance: { from: Pt; to: Pt; decided: boolean } | null;
 }
 
 export function layoutBracket(matches: Match[]): BracketNode[] {
@@ -90,20 +101,21 @@ export function layoutBracket(matches: Match[]): BracketNode[] {
     .filter((m) => KNOCKOUT_ORDER.includes(m.stage) && m.bracketSlot != null)
     .map((m) => {
       const slot = m.bracketSlot!;
-      const home = teamPos(m.stage, slot, 'HOME');
-      const away = teamPos(m.stage, slot, 'AWAY');
+      const center = matchCenter(m.stage, slot);
       const target = advanceTarget(m.stage, slot);
-      const winnerPt =
-        m.winner === 'HOME' ? home : m.winner === 'AWAY' ? away : null;
       return {
         match: m,
-        home,
-        away,
-        center: matchCenter(m.stage, slot),
-        advance:
-          m.status === 'FINISHED' && winnerPt && target
-            ? { from: winnerPt, to: target }
-            : null,
+        home: teamPos(m.stage, slot, 'HOME'),
+        away: teamPos(m.stage, slot, 'AWAY'),
+        center,
+        chord: chordPath(m.stage, slot),
+        advance: target
+          ? {
+              from: center,
+              to: target,
+              decided: m.status === 'FINISHED' && m.winner != null,
+            }
+          : null,
       };
     });
 }

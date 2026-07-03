@@ -38,7 +38,7 @@
 
 		<circle r="500" fill="url(#field-glow)" pointer-events="none" />
 
-		<!-- winner advancement lines under everything else -->
+		<!-- advancement lines under everything else -->
 		{#each nodes as node (node.match.id)}
 			{#if node.advance}
 				<line
@@ -47,6 +47,7 @@
 					x2={node.advance.to.x}
 					y2={node.advance.to.y}
 					class="advance"
+					class:decided={node.advance.decided}
 				/>
 			{/if}
 		{/each}
@@ -87,10 +88,15 @@
 		display: block;
 	}
 	.advance {
+		stroke: var(--line);
+		stroke-width: 1.1;
+		stroke-opacity: 0.7;
+		pointer-events: none;
+	}
+	.advance.decided {
 		stroke: var(--gold-dim);
 		stroke-width: 1.3;
 		stroke-opacity: 0.85;
-		pointer-events: none;
 	}
 	.champion {
 		fill: var(--gold);

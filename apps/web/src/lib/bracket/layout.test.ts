@@ -33,11 +33,11 @@ describe('teamAngle', () => {
   test('final has no advance target', () => {
     expect(advanceTarget('FINAL', 0)).toBeNull();
   });
-  test('match center is chord midpoint', () => {
-    const c = matchCenter('SEMI_FINAL', 1);
-    const h = teamPos('SEMI_FINAL', 1, 'HOME');
-    const a = teamPos('SEMI_FINAL', 1, 'AWAY');
-    expect(c.x).toBeCloseTo((h.x + a.x) / 2);
-    expect(c.y).toBeCloseTo((h.y + a.y) / 2);
+  test('match center sits on the ring at the mid angle, radially above its advance target', () => {
+    const c = matchCenter('ROUND_OF_32', 3);
+    expect(Math.hypot(c.x, c.y)).toBeCloseTo(430); // on the ring
+    const target = advanceTarget('ROUND_OF_32', 3)!;
+    // same angle => the advance line is radial (perpendicular to the chord)
+    expect(Math.atan2(c.y, c.x)).toBeCloseTo(Math.atan2(target.y, target.x));
   });
 });
