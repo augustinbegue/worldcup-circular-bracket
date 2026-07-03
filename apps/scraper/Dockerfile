@@ -7,7 +7,7 @@ WORKDIR /app
 COPY package.json bun.lock tsconfig.base.json ./
 COPY packages/shared/package.json packages/shared/
 COPY apps/scraper/package.json apps/scraper/
-RUN bun install --frozen-lockfile --production
+RUN bun install --production
 COPY packages/shared packages/shared
 COPY apps/scraper apps/scraper
 CMD ["bun", "apps/scraper/src/index.ts", "daemon"]
