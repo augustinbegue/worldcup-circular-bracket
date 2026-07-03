@@ -3,6 +3,10 @@ export const BASE_URL =
 
 // Page URLs, relative to BASE_URL.
 export const PAGES = {
+  // Base league page: the only view that renders in-progress matches as
+  // event__match rows with data-live="true". Live matches are absent from
+  // results/ (not finished) and dropped from fixtures/ (already kicked off).
+  live: '',
   results: 'results/',
   fixtures: 'fixtures/',
   standings: 'standings/SbLsX4y7/standings/',

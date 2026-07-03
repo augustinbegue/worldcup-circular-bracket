@@ -1,5 +1,5 @@
 import { getSql } from '@wc2026/shared';
-import type { ParsedMatch, TeamRef } from './parsers';
+import type { LiveUpdate, ParsedMatch, TeamRef } from './parsers';
 import { roundLabelToStage, parseDateStr } from './parsers';
 import type { ScrapedBracketTie } from './scrapers/draw';
 
@@ -83,6 +83,35 @@ export async function upsertMatches(matches: ParsedMatch[]): Promise<number> {
     upserted += res.count;
   }
   return upserted;
+}
+
+/**
+ * Live status/score update from the base page, keyed by match id. Only touches
+ * status + scores (stage/teams/bracket_slot are owned by results/fixtures/draw)
+ * and only writes when something actually changed.
+ */
+export async function updateLiveScores(updates: LiveUpdate[]): Promise<number> {
+  const sql = getSql();
+  let n = 0;
+  for (const u of updates) {
+    const res = await sql`
+      UPDATE matches SET
+        status = ${u.status},
+        home_score = ${u.homeScore},
+        away_score = ${u.awayScore},
+        home_pens = ${u.homePens},
+        away_pens = ${u.awayPens},
+        last_updated = now()
+      WHERE id = ${u.id}
+        AND (status IS DISTINCT FROM ${u.status}
+          OR home_score IS DISTINCT FROM ${u.homeScore}
+          OR away_score IS DISTINCT FROM ${u.awayScore}
+          OR home_pens IS DISTINCT FROM ${u.homePens}
+          OR away_pens IS DISTINCT FROM ${u.awayPens})
+    `;
+    n += res.count;
+  }
+  return n;
 }
 
 const norm = (s: string | null | undefined) => (s ?? '').toLowerCase().trim();
