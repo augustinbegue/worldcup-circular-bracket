@@ -1,0 +1,163 @@
+import { getSql } from '@wc2026/shared';
+import type { ParsedMatch, TeamRef } from './parsers';
+import { roundLabelToStage, parseDateStr } from './parsers';
+import type { ScrapedBracketTie } from './scrapers/draw';
+
+const crestCache = new Map<string, string | null>();
+
+async function crestB64(url: string | null): Promise<string | null> {
+  if (!url) return null;
+  if (crestCache.has(url)) return crestCache.get(url)!;
+  let data: string | null = null;
+  try {
+    const res = await fetch(url);
+    if (res.ok) {
+      const buf = Buffer.from(await res.arrayBuffer());
+      const mime = res.headers.get('content-type') ?? 'image/png';
+      data = `data:${mime};base64,${buf.toString('base64')}`;
+    }
+  } catch {}
+  crestCache.set(url, data);
+  return data;
+}
+
+export async function upsertTeam(team: TeamRef) {
+  const sql = getSql();
+  const crest = await crestB64(team.crestUrl);
+  await sql`
+    INSERT INTO teams (id, name, crest_b64)
+    VALUES (${team.id}, ${team.name}, ${crest})
+    ON CONFLICT (id) DO UPDATE SET
+      name = EXCLUDED.name,
+      crest_b64 = COALESCE(EXCLUDED.crest_b64, teams.crest_b64),
+      updated_at = now()
+  `;
+}
+
+export async function upsertMatches(matches: ParsedMatch[]): Promise<number> {
+  const sql = getSql();
+  let upserted = 0;
+  const seenTeams = new Set<string>();
+  for (const m of matches) {
+    for (const t of [m.home, m.away]) {
+      if (t && !seenTeams.has(t.id)) {
+        seenTeams.add(t.id);
+        await upsertTeam(t);
+      }
+    }
+    const res = await sql`
+      INSERT INTO matches (
+        id, stage, group_name, utc_date, status,
+        home_team_id, away_team_id,
+        home_score, away_score, home_pens, away_pens,
+        winner, last_updated, raw
+      ) VALUES (
+        ${m.id}, ${m.stage}, ${m.groupName}, ${m.utcDate}, ${m.status},
+        ${m.home?.id ?? null}, ${m.away?.id ?? null},
+        ${m.homeScore}, ${m.awayScore}, ${m.homePens}, ${m.awayPens},
+        ${m.winner}, now(), ${JSON.stringify(m.raw)}
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        stage = EXCLUDED.stage,
+        group_name = COALESCE(EXCLUDED.group_name, matches.group_name),
+        utc_date = COALESCE(EXCLUDED.utc_date, matches.utc_date),
+        status = EXCLUDED.status,
+        home_team_id = COALESCE(EXCLUDED.home_team_id, matches.home_team_id),
+        away_team_id = COALESCE(EXCLUDED.away_team_id, matches.away_team_id),
+        home_score = EXCLUDED.home_score,
+        away_score = EXCLUDED.away_score,
+        home_pens = EXCLUDED.home_pens,
+        away_pens = EXCLUDED.away_pens,
+        winner = EXCLUDED.winner,
+        last_updated = now(),
+        raw = EXCLUDED.raw
+      WHERE matches.status IS DISTINCT FROM EXCLUDED.status
+         OR matches.home_score IS DISTINCT FROM EXCLUDED.home_score
+         OR matches.away_score IS DISTINCT FROM EXCLUDED.away_score
+         OR matches.home_pens IS DISTINCT FROM EXCLUDED.home_pens
+         OR matches.away_pens IS DISTINCT FROM EXCLUDED.away_pens
+         OR matches.home_team_id IS DISTINCT FROM EXCLUDED.home_team_id
+         OR matches.away_team_id IS DISTINCT FROM EXCLUDED.away_team_id
+         OR matches.utc_date IS DISTINCT FROM COALESCE(EXCLUDED.utc_date, matches.utc_date)
+    `;
+    upserted += res.count;
+  }
+  return upserted;
+}
+
+const norm = (s: string | null | undefined) => (s ?? '').toLowerCase().trim();
+
+/**
+ * Sync the knockout bracket structure: assign bracket_slot to real matches
+ * (joined by stage + team names), create placeholder rows for undecided ties,
+ * then wire feeds_into_id positionally (slot k of stage N+1 <- slots 2k, 2k+1).
+ */
+export async function syncDraw(ties: ScrapedBracketTie[]): Promise<number> {
+  const sql = getSql();
+  let updated = 0;
+  for (const tie of ties) {
+    const stage = roundLabelToStage(tie.roundLabel);
+    if (!stage) continue;
+    const placeholderId = `draw_${stage}_${tie.slot}`;
+
+    if (!tie.eventless && tie.homeName && tie.awayName) {
+      const rows = await sql`
+        UPDATE matches m SET bracket_slot = ${tie.slot}, last_updated = now()
+        FROM teams th, teams ta
+        WHERE m.stage = ${stage}
+          AND m.home_team_id = th.id AND m.away_team_id = ta.id
+          AND lower(th.name) = ${norm(tie.homeName)}
+          AND lower(ta.name) = ${norm(tie.awayName)}
+          AND m.bracket_slot IS DISTINCT FROM ${tie.slot}
+      `;
+      updated += rows.count;
+      await sql`DELETE FROM matches WHERE id = ${placeholderId}`;
+    } else {
+      // Check a real match hasn't already claimed this slot (e.g. via fixtures).
+      const existing = await sql`
+        SELECT id FROM matches
+        WHERE stage = ${stage} AND bracket_slot = ${tie.slot} AND id != ${placeholderId}
+      `;
+      if (existing.length === 0) {
+        const date = parseDateStr(tie.dateStr);
+        await sql`
+          INSERT INTO matches (id, stage, bracket_slot, utc_date, status, home_placeholder, away_placeholder, raw)
+          VALUES (${placeholderId}, ${stage}, ${tie.slot}, ${date}, 'SCHEDULED', ${tie.homeName}, ${tie.awayName}, ${JSON.stringify(tie)})
+          ON CONFLICT (id) DO UPDATE SET
+            utc_date = COALESCE(EXCLUDED.utc_date, matches.utc_date),
+            raw = EXCLUDED.raw
+        `;
+      }
+    }
+  }
+
+  // Wire bracket edges positionally.
+  const order = ['ROUND_OF_32', 'ROUND_OF_16', 'QUARTER_FINAL', 'SEMI_FINAL', 'FINAL'];
+  for (let i = 0; i < order.length - 1; i++) {
+    await sql`
+      UPDATE matches child SET feeds_into_id = parent.id
+      FROM matches parent
+      WHERE child.stage = ${order[i]} AND parent.stage = ${order[i + 1]}
+        AND parent.bracket_slot = child.bracket_slot / 2
+        AND child.bracket_slot IS NOT NULL
+        AND child.feeds_into_id IS DISTINCT FROM parent.id
+    `;
+  }
+  return updated;
+}
+
+export async function recordRun(
+  target: string,
+  fn: () => Promise<number>,
+): Promise<{ ok: boolean; count: number }> {
+  const sql = getSql();
+  const [{ id }] = await sql`INSERT INTO scrape_runs (target) VALUES (${target}) RETURNING id`;
+  try {
+    const count = await fn();
+    await sql`UPDATE scrape_runs SET finished_at = now(), ok = true, matches_upserted = ${count} WHERE id = ${id}`;
+    return { ok: true, count };
+  } catch (err) {
+    await sql`UPDATE scrape_runs SET finished_at = now(), ok = false, error = ${String(err).slice(0, 2000)} WHERE id = ${id}`;
+    throw err;
+  }
+}

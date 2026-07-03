@@ -1,0 +1,10 @@
+{
+  "name": "wc2026",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "migrate": "bun run packages/shared/src/migrate.ts",
+    "dev:web": "bun run --cwd apps/web dev",
+    "scrape": "bun run apps/scraper/src/index.ts"
+  }
+}

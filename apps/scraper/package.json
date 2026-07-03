@@ -1,0 +1,12 @@
+{
+  "name": "@wc2026/scraper",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@wc2026/shared": "workspace:*",
+    "puppeteer-core": "^24.0.0"
+  },
+  "devDependencies": {
+    "bun-types": "latest"
+  }
+}
