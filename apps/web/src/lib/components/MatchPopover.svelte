@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Match, Team } from '@wc2026/shared/types';
+	import { untilKickoff } from '$lib/bracket/time';
 
 	interface Props {
 		match: Match;
@@ -44,6 +45,17 @@
 		const s = side === 'HOME' ? match.homeScore : match.awayScore;
 		return s == null ? '–' : String(s);
 	}
+
+	const wentToExtraTime = $derived(match.homeScoreEt != null || match.awayScoreEt != null);
+	const wentToPens = $derived(match.homePens != null && match.awayPens != null);
+	const halfTime = $derived(
+		match.homeScoreHt != null && match.awayScoreHt != null
+			? `HT ${match.homeScoreHt}–${match.awayScoreHt}`
+			: null
+	);
+	const countdown = $derived(
+		['SCHEDULED', 'TIMED'].includes(match.status) ? untilKickoff(match.utcDate, new Date()) : null
+	);
 </script>
 
 <div
@@ -75,8 +87,13 @@
 	{/each}
 	<div class="meta">
 		{#if dateFmt}<span>{dateFmt}</span>{/if}
-		{#if match.homePens != null}<span>· pens</span>{/if}
-		{#if match.status !== 'FINISHED' && !live}<span>· {match.status.toLowerCase()}</span>{/if}
+		{#if countdown}<span class="countdown">· {countdown}</span>{/if}
+		{#if halfTime}<span>· {halfTime}</span>{/if}
+		{#if wentToPens}<span>· {match.homePens}–{match.awayPens} pens</span>
+		{:else if wentToExtraTime}<span>· aet</span>{/if}
+		{#if match.status !== 'FINISHED' && !live && !countdown}<span
+				>· {match.status.toLowerCase()}</span
+			>{/if}
 	</div>
 </div>
 
@@ -161,6 +178,9 @@
 	.score sup {
 		font-size: 0.6rem;
 		color: var(--text-dim);
+	}
+	.countdown {
+		color: var(--gold-dim);
 	}
 	.meta {
 		margin-top: 0.4rem;

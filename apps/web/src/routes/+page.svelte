@@ -2,15 +2,41 @@
   import { onMount } from "svelte";
   import type { BracketData } from "@wc2026/shared/types";
   import CircularBracket from "$lib/components/CircularBracket.svelte";
+  import { untilKickoff } from "$lib/bracket/time";
 
   let { data } = $props();
   let bracket = $state<BracketData>(data.bracket);
+  let now = $state(new Date());
 
   const anyLive = $derived(
     bracket.matches.some((m) =>
       ["LIVE", "IN_PLAY", "PAUSED"].includes(m.status),
     ),
   );
+
+  const nextMatch = $derived.by(() => {
+    const upcoming = bracket.matches
+      .filter(
+        (m) =>
+          ["SCHEDULED", "TIMED"].includes(m.status) &&
+          m.utcDate &&
+          new Date(m.utcDate) > now,
+      )
+      .sort(
+        (a, b) =>
+          new Date(a.utcDate!).getTime() - new Date(b.utcDate!).getTime(),
+      );
+    return upcoming[0] ?? null;
+  });
+  const nextLabel = $derived.by(() => {
+    if (!nextMatch) return null;
+    const name = (id: string | null) =>
+      (id && bracket.teams[id]?.name) ?? "TBD";
+    const when = untilKickoff(nextMatch.utcDate, now);
+    return when
+      ? `${name(nextMatch.homeTeamId)} – ${name(nextMatch.awayTeamId)} ${when}`
+      : null;
+  });
 
   onMount(() => {
     const tick = async () => {
@@ -23,7 +49,11 @@
       }
     };
     const id = setInterval(tick, 30_000);
-    return () => clearInterval(id);
+    const clock = setInterval(() => (now = new Date()), 60_000);
+    return () => {
+      clearInterval(id);
+      clearInterval(clock);
+    };
   });
 </script>
 
@@ -42,6 +72,9 @@
       KNOCKOUT STAGE
       {#if anyLive}<span class="live-badge">● LIVE</span>{/if}
     </p>
+    {#if nextLabel}
+      <p class="next">NEXT · {nextLabel}</p>
+    {/if}
   </header>
   <CircularBracket {bracket} />
   <footer>
@@ -101,6 +134,12 @@
     letter-spacing: 0.5em;
     font-size: 0.7rem;
     margin: 0.5rem 0 0;
+  }
+  .next {
+    color: var(--gold-dim);
+    letter-spacing: 0.15em;
+    font-size: 0.68rem;
+    margin: 0.6rem 0 0;
   }
   .live-badge {
     color: var(--live);

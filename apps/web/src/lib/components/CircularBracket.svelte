@@ -3,6 +3,7 @@
   import { layoutBracket, type Pt } from "$lib/bracket/layout";
   import MatchNode from "./MatchNode.svelte";
   import MatchPopover from "./MatchPopover.svelte";
+  import TeamJourney from "./TeamJourney.svelte";
   import Trophy from "./Trophy.svelte";
 
   interface Props {
@@ -22,6 +23,18 @@
   }
   function onselect(match: Match, anchor: Pt) {
     pinned = pinned?.match.id === match.id ? null : { match, anchor };
+  }
+
+  let selectedTeamId = $state<string | null>(null);
+  function onteamselect(teamId: string) {
+    selectedTeamId = selectedTeamId === teamId ? null : teamId;
+    pinned = null;
+  }
+
+  function winnerTeamId(m: Match): string | null {
+    if (m.winner === "HOME") return m.homeTeamId;
+    if (m.winner === "AWAY") return m.awayTeamId;
+    return null;
   }
 </script>
 
@@ -55,6 +68,12 @@
           y2={node.advance.to.y}
           class="advance"
           class:decided={node.advance.decided}
+          class:path={selectedTeamId != null &&
+            node.advance.decided &&
+            winnerTeamId(node.match) === selectedTeamId}
+          class:offpath={selectedTeamId != null &&
+            node.match.homeTeamId !== selectedTeamId &&
+            node.match.awayTeamId !== selectedTeamId}
         />
       {/if}
     {/each}
@@ -70,9 +89,23 @@
     {/if}
 
     {#each nodes as node (node.match.id)}
-      <MatchNode {node} teams={bracket.teams} {onhover} {onselect} />
+      <MatchNode
+        {node}
+        teams={bracket.teams}
+        {onhover}
+        {onselect}
+        {onteamselect}
+        focusTeamId={selectedTeamId}
+      />
     {/each}
   </svg>
+
+  {#if selectedTeamId}
+    <TeamJourney
+      teamId={selectedTeamId}
+      onclose={() => (selectedTeamId = null)}
+    />
+  {/if}
 
   {#if popover}
     <MatchPopover
@@ -104,11 +137,22 @@
     stroke-width: 1.1;
     stroke-opacity: 0.7;
     pointer-events: none;
+    filter: drop-shadow(0 0 2px rgba(236, 231, 220, 0.12));
   }
   .advance.decided {
     stroke: var(--gold);
     stroke-width: 2.4;
     stroke-opacity: 0.9;
+    filter: drop-shadow(0 0 3.5px rgba(232, 191, 94, 0.65));
+  }
+  .advance.path {
+    stroke-width: 3.2;
+    stroke-opacity: 1;
+    filter: drop-shadow(0 0 6px rgba(232, 191, 94, 0.9));
+  }
+  .advance.offpath {
+    stroke-opacity: 0.15;
+    filter: none;
   }
   .champion {
     fill: var(--gold);
