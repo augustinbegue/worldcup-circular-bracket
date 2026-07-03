@@ -78,12 +78,12 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 2rem 1rem 3rem;
     gap: 0.5rem;
-    height: 100dvh;
+    min-height: 100dvh;
   }
   header {
     text-align: center;
+    padding: 2rem 1rem 3rem;
   }
   h1 {
     font-family: var(--font-display);
