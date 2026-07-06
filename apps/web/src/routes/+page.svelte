@@ -116,7 +116,7 @@
   }
   header {
     text-align: center;
-    padding: 2rem 1rem 3rem;
+    padding: 1.5rem 1rem 1rem;
   }
   h1 {
     font-family: var(--font-display);

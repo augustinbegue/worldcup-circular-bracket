@@ -4,8 +4,8 @@
     {
       "name": "web",
       "runtimeExecutable": "bun",
-      "runtimeArgs": ["run", "--cwd", "apps/web", "dev", "--port", "5199"],
-      "autoPort": true,
+      "runtimeArgs": ["run", "--cwd", "apps/web", "dev", "--port", "3999"],
+      "port": 3999,
       "env": {
         "DATABASE_URL": "postgresql://wc2026:wc2026@localhost:5433/wc2026"
       }

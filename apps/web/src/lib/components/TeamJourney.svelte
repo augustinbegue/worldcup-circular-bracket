@@ -5,9 +5,8 @@
 
 	interface Props {
 		teamId: string;
-		onclose?: () => void;
 	}
-	let { teamId, onclose }: Props = $props();
+	let { teamId }: Props = $props();
 
 	let data = $state<{ matches: Match[]; teams: Record<string, Team> } | null>(null);
 	let failed = $state(false);
@@ -53,7 +52,7 @@
 	}
 </script>
 
-<aside class="panel">
+<aside>
 	<header>
 		{#if team}
 			{@const round = flagUrl(team.name)}
@@ -68,7 +67,6 @@
 		{:else}
 			<h2 class="loading">Loading…</h2>
 		{/if}
-		<button class="close" onclick={onclose} aria-label="Close">×</button>
 	</header>
 
 	{#if data}
@@ -103,22 +101,6 @@
 </aside>
 
 <style>
-	.panel {
-		position: absolute;
-		top: 0;
-		right: 0;
-		z-index: 20;
-		width: 250px;
-		max-height: 100%;
-		overflow-y: auto;
-		background: rgba(16, 15, 20, 0.95);
-		border: 1px solid var(--line);
-		border-radius: 10px;
-		padding: 0.7rem 0.8rem;
-		backdrop-filter: blur(6px);
-		box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6);
-		font-family: var(--font-body);
-	}
 	header {
 		display: flex;
 		align-items: center;
@@ -140,15 +122,6 @@
 	}
 	.loading {
 		color: var(--text-dim);
-	}
-	.close {
-		background: none;
-		border: none;
-		color: var(--text-dim);
-		font-size: 1.1rem;
-		cursor: pointer;
-		line-height: 1;
-		padding: 0 0.1rem;
 	}
 	ol {
 		list-style: none;

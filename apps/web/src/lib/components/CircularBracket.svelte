@@ -1,9 +1,10 @@
 <script lang="ts">
   import type { BracketData, Match } from "@wc2026/shared/types";
-  import { layoutBracket, type Pt } from "$lib/bracket/layout";
+  import { layoutBracket } from "$lib/bracket/layout";
   import MatchNode from "./MatchNode.svelte";
-  import MatchPopover from "./MatchPopover.svelte";
+  import MatchDetail from "./MatchDetail.svelte";
   import TeamJourney from "./TeamJourney.svelte";
+  import DetailDrawer from "./DetailDrawer.svelte";
   import Trophy from "./Trophy.svelte";
 
   interface Props {
@@ -14,22 +15,31 @@
   const nodes = $derived(layoutBracket(bracket.matches));
   const final = $derived(bracket.matches.find((m) => m.stage === "FINAL"));
 
-  let hovered = $state<{ match: Match; anchor: Pt } | null>(null);
-  let pinned = $state<{ match: Match; anchor: Pt } | null>(null);
-  const popover = $derived(pinned ?? hovered);
+  type Selection = { kind: "match"; id: string } | { kind: "team"; id: string };
+  let selected = $state<Selection | null>(null);
 
-  function onhover(match: Match, anchor: Pt | null) {
-    hovered = anchor ? { match, anchor } : null;
+  function onselect(match: Match) {
+    selected =
+      selected?.kind === "match" && selected.id === match.id
+        ? null
+        : { kind: "match", id: match.id };
   }
-  function onselect(match: Match, anchor: Pt) {
-    pinned = pinned?.match.id === match.id ? null : { match, anchor };
-  }
-
-  let selectedTeamId = $state<string | null>(null);
   function onteamselect(teamId: string) {
-    selectedTeamId = selectedTeamId === teamId ? null : teamId;
-    pinned = null;
+    selected =
+      selected?.kind === "team" && selected.id === teamId
+        ? null
+        : { kind: "team", id: teamId };
   }
+
+  const selectedTeamId = $derived(
+    selected?.kind === "team" ? selected.id : null,
+  );
+  // Resolve from the latest bracket data so the drawer follows live updates.
+  const selectedMatch = $derived(
+    selected?.kind === "match"
+      ? (bracket.matches.find((m) => m.id === selected.id) ?? null)
+      : null,
+  );
 
   function winnerTeamId(m: Match): string | null {
     if (m.winner === "HOME") return m.homeTeamId;
@@ -38,13 +48,9 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div
-  class="wrap"
-  onclick={(e) => e.target === e.currentTarget && (pinned = null)}
->
+<div class="wrap">
   <svg
-    viewBox="-500 -500 1000 1000"
+    viewBox="-450 -450 900 900"
     role="img"
     aria-label="World Cup 2026 knockout bracket"
   >
@@ -56,7 +62,7 @@
       </radialGradient>
     </defs>
 
-    <circle r="500" fill="url(#field-glow)" pointer-events="none" />
+    <circle r="450" fill="url(#field-glow)" pointer-events="none" />
 
     <!-- advancement lines under everything else -->
     {#each nodes as node (node.match.id)}
@@ -92,7 +98,6 @@
       <MatchNode
         {node}
         teams={bracket.teams}
-        {onhover}
         {onselect}
         {onteamselect}
         focusTeamId={selectedTeamId}
@@ -100,32 +105,22 @@
     {/each}
   </svg>
 
-  {#if selectedTeamId}
-    <TeamJourney
-      teamId={selectedTeamId}
-      onclose={() => (selectedTeamId = null)}
-    />
-  {/if}
-
-  {#if popover}
-    <MatchPopover
-      match={popover.match}
-      teams={bracket.teams}
-      anchor={popover.anchor}
-      pinned={pinned != null}
-      onclose={() => (pinned = null)}
-    />
+  {#if selectedMatch}
+    <DetailDrawer onclose={() => (selected = null)}>
+      <MatchDetail match={selectedMatch} teams={bracket.teams} />
+    </DetailDrawer>
+  {:else if selectedTeamId}
+    <DetailDrawer onclose={() => (selected = null)}>
+      <TeamJourney teamId={selectedTeamId} />
+    </DetailDrawer>
   {/if}
 </div>
 
 <style>
   .wrap {
     position: relative;
-    width: min(100vmin, 900px);
-    height: 100%;
-    max-height: 100%;
+    width: min(calc(100vw - 2rem), 900px);
     margin: 0 auto;
-    overflow: hidden;
   }
   svg {
     width: 100%;

@@ -116,6 +116,14 @@ export async function updateLiveScores(updates: LiveUpdate[]): Promise<number> {
 
 const norm = (s: string | null | undefined) => (s ?? '').toLowerCase().trim();
 
+// Parent stage -> the stage feeding into it (positionally, slot k <- 2k, 2k+1).
+const CHILD_STAGE: Record<string, string> = {
+  ROUND_OF_16: 'ROUND_OF_32',
+  QUARTER_FINAL: 'ROUND_OF_16',
+  SEMI_FINAL: 'QUARTER_FINAL',
+  FINAL: 'SEMI_FINAL',
+};
+
 /**
  * Sync the knockout bracket structure: assign bracket_slot to real matches
  * (joined by stage + team names), create placeholder rows for undecided ties,
@@ -143,6 +151,28 @@ export async function syncDraw(ties: ScrapedBracketTie[]): Promise<number> {
           AND m.bracket_slot IS DISTINCT FROM ${tie.slot}
       `;
       updated += rows.count;
+    } else {
+      // Draw page hasn't published names for this tie yet (still shows as
+      // eventless). If both feeder matches are already decided we know the
+      // two teams anyway — claim the real fixture by resolved team ids so it
+      // doesn't sit unslotted alongside a placeholder that winner-propagation
+      // (queries.ts) fills in with the same two teams.
+      const childStage = CHILD_STAGE[stage];
+      if (childStage) {
+        const rows = await sql`
+          UPDATE matches m SET bracket_slot = ${tie.slot}, last_updated = now()
+          FROM matches c0, matches c1
+          WHERE m.stage = ${stage} AND m.id != ${placeholderId}
+            AND c0.stage = ${childStage} AND c0.bracket_slot = ${tie.slot * 2}
+            AND c1.stage = ${childStage} AND c1.bracket_slot = ${tie.slot * 2 + 1}
+            AND c0.status = 'FINISHED' AND c0.winner IN ('HOME', 'AWAY')
+            AND c1.status = 'FINISHED' AND c1.winner IN ('HOME', 'AWAY')
+            AND m.home_team_id = (CASE c0.winner WHEN 'HOME' THEN c0.home_team_id ELSE c0.away_team_id END)
+            AND m.away_team_id = (CASE c1.winner WHEN 'HOME' THEN c1.home_team_id ELSE c1.away_team_id END)
+            AND m.bracket_slot IS DISTINCT FROM ${tie.slot}
+        `;
+        updated += rows.count;
+      }
     }
     const claimed = await sql`
       SELECT id FROM matches

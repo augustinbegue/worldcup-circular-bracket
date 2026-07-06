@@ -5,11 +5,8 @@
 	interface Props {
 		match: Match;
 		teams: Record<string, Team>;
-		anchor: { x: number; y: number }; // svg viewBox coords (-500..500)
-		pinned?: boolean;
-		onclose?: () => void;
 	}
-	let { match, teams, anchor, pinned = false, onclose }: Props = $props();
+	let { match, teams }: Props = $props();
 
 	const home = $derived(match.homeTeamId ? teams[match.homeTeamId] : null);
 	const away = $derived(match.awayTeamId ? teams[match.awayTeamId] : null);
@@ -23,12 +20,6 @@
 		THIRD_PLACE: 'Third place',
 		FINAL: 'Final',
 	};
-
-	// Map viewBox coords to % of the container; flip near edges.
-	const leftPct = $derived(((anchor.x + 500) / 1000) * 100);
-	const topPct = $derived(((anchor.y + 500) / 1000) * 100);
-	const flipX = $derived(anchor.x > 200);
-	const flipY = $derived(anchor.y > 250);
 
 	const dateFmt = $derived(
 		match.utcDate
@@ -58,19 +49,10 @@
 	);
 </script>
 
-<div
-	class="popover"
-	class:pinned
-	style="left: {leftPct}%; top: {topPct}%; transform: translate({flipX ? '-105%' : '12px'}, {flipY
-		? '-105%'
-		: '12px'});"
->
+<div class="detail">
 	<div class="head">
 		<span class="stage">{STAGE_LABEL[match.stage] ?? match.stage}</span>
 		{#if live}<span class="live">● LIVE</span>{/if}
-		{#if pinned}
-			<button class="close" onclick={onclose} aria-label="Close">×</button>
-		{/if}
 	</div>
 	{#each [{ team: home, ph: match.homePlaceholder, side: 'HOME' as const, pens: match.homePens }, { team: away, ph: match.awayPlaceholder, side: 'AWAY' as const, pens: match.awayPens }] as row}
 		<div class="team" class:won={match.winner === row.side && match.status === 'FINISHED'}>
@@ -98,54 +80,28 @@
 </div>
 
 <style>
-	.popover {
-		position: absolute;
-		z-index: 10;
-		min-width: 180px;
-		background: rgba(16, 15, 20, 0.95);
-		border: 1px solid var(--line);
-		border-radius: 10px;
-		padding: 0.6rem 0.75rem;
-		backdrop-filter: blur(6px);
-		box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6);
-		pointer-events: none;
-		font-family: var(--font-body);
-	}
-	.popover.pinned {
-		pointer-events: auto;
-	}
 	.head {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
-		margin-bottom: 0.45rem;
+		margin-bottom: 0.55rem;
 	}
 	.stage {
 		color: var(--gold);
-		font-size: 0.62rem;
+		font-size: 0.68rem;
 		letter-spacing: 0.2em;
 		text-transform: uppercase;
 	}
 	.live {
 		color: var(--live);
-		font-size: 0.62rem;
+		font-size: 0.68rem;
 		letter-spacing: 0.1em;
-	}
-	.close {
-		margin-left: auto;
-		background: none;
-		border: none;
-		color: var(--text-dim);
-		font-size: 1rem;
-		cursor: pointer;
-		padding: 0 0.1rem;
-		line-height: 1;
 	}
 	.team {
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
-		padding: 0.15rem 0;
+		gap: 0.6rem;
+		padding: 0.25rem 0;
 		color: var(--text-dim);
 	}
 	.team.won {
@@ -155,39 +111,40 @@
 		color: var(--gold);
 	}
 	.team img {
-		width: 18px;
-		height: 18px;
+		width: 22px;
+		height: 22px;
 		object-fit: contain;
 	}
 	.noflag {
-		width: 18px;
-		height: 18px;
+		width: 22px;
+		height: 22px;
 		border-radius: 4px;
 		background: #1c1b22;
 		display: inline-block;
 	}
 	.name {
 		flex: 1;
-		font-size: 0.82rem;
+		font-size: 0.92rem;
 	}
 	.score {
-		font-size: 0.85rem;
+		font-size: 0.95rem;
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
 	}
 	.score sup {
-		font-size: 0.6rem;
+		font-size: 0.65rem;
 		color: var(--text-dim);
 	}
 	.countdown {
 		color: var(--gold-dim);
 	}
 	.meta {
-		margin-top: 0.4rem;
+		margin-top: 0.5rem;
 		color: var(--text-dim);
-		font-size: 0.65rem;
+		font-size: 0.7rem;
 		letter-spacing: 0.05em;
 		display: flex;
 		gap: 0.3rem;
+		flex-wrap: wrap;
 	}
 </style>

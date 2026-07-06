@@ -7,12 +7,11 @@
 	interface Props {
 		node: BracketNode;
 		teams: Record<string, Team>;
-		onhover?: (match: Match, anchor: Pt | null) => void;
-		onselect?: (match: Match, anchor: Pt) => void;
+		onselect?: (match: Match) => void;
 		onteamselect?: (teamId: string) => void;
 		focusTeamId?: string | null;
 	}
-	let { node, teams, onhover, onselect, onteamselect, focusTeamId = null }: Props = $props();
+	let { node, teams, onselect, onteamselect, focusTeamId = null }: Props = $props();
 
 	const match = $derived(node.match);
 	const home = $derived(match.homeTeamId ? teams[match.homeTeamId] : null);
@@ -89,9 +88,7 @@
 	class:faded
 	role="button"
 	tabindex="-1"
-	onmouseenter={() => onhover?.(match, node.center)}
-	onmouseleave={() => onhover?.(match, null)}
-	onclick={() => onselect?.(match, node.center)}
+	onclick={() => onselect?.(match)}
 >
 	<!-- generous invisible hit area along the whole chord -->
 	<path d={node.chord} class="hit" />
