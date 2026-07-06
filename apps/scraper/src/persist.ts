@@ -129,62 +129,62 @@ export async function syncDraw(ties: ScrapedBracketTie[]): Promise<number> {
     if (!stage) continue;
     const placeholderId = `draw_${stage}_${tie.slot}`;
 
-    if (!tie.eventless && tie.homeName && tie.awayName) {
+    // Claim the slot from whichever names the draw page shows. Partially
+    // named ties (one side undecided) are still unambiguous: a team appears
+    // at most once per knockout stage.
+    if (tie.homeName || tie.awayName) {
       const rows = await sql`
         UPDATE matches m SET bracket_slot = ${tie.slot}, last_updated = now()
         FROM teams th, teams ta
         WHERE m.stage = ${stage}
           AND m.home_team_id = th.id AND m.away_team_id = ta.id
-          AND lower(th.name) = ${norm(tie.homeName)}
-          AND lower(ta.name) = ${norm(tie.awayName)}
+          AND (${norm(tie.homeName)} = '' OR lower(th.name) = ${norm(tie.homeName)})
+          AND (${norm(tie.awayName)} = '' OR lower(ta.name) = ${norm(tie.awayName)})
           AND m.bracket_slot IS DISTINCT FROM ${tie.slot}
       `;
       updated += rows.count;
-      const claimed = await sql`
-        SELECT id FROM matches
-        WHERE stage = ${stage} AND bracket_slot = ${tie.slot} AND id != ${placeholderId}
+    }
+    const claimed = await sql`
+      SELECT id FROM matches
+      WHERE stage = ${stage} AND bracket_slot = ${tie.slot} AND id != ${placeholderId}
+    `;
+    if (claimed.length > 0) {
+      // A real match holds the slot — a leftover placeholder would show the
+      // same tie twice (winner propagation fills its team ids), so drop it,
+      // re-pointing any children that fed into it first.
+      await sql`UPDATE matches SET feeds_into_id = ${claimed[0].id} WHERE feeds_into_id = ${placeholderId}`;
+      await sql`DELETE FROM matches WHERE id = ${placeholderId}`;
+    } else if (!tie.eventless && tie.homeName && tie.awayName) {
+      // Tie decided on the draw page but absent from results (pagination
+      // gaps happen) — persist it from draw data so the bracket is complete.
+      const hs = tie.homeScore != null ? Number(tie.homeScore) : null;
+      const as_ = tie.awayScore != null ? Number(tie.awayScore) : null;
+      const hp = tie.homePens != null ? Number(tie.homePens) : null;
+      const ap = tie.awayPens != null ? Number(tie.awayPens) : null;
+      await sql`
+        INSERT INTO matches (id, stage, bracket_slot, status,
+                             home_team_id, away_team_id,
+                             home_placeholder, away_placeholder,
+                             home_score, away_score, home_pens, away_pens, winner, raw)
+        VALUES (${placeholderId}, ${stage}, ${tie.slot}, 'FINISHED',
+                (SELECT id FROM teams WHERE lower(name) = ${norm(tie.homeName)} LIMIT 1),
+                (SELECT id FROM teams WHERE lower(name) = ${norm(tie.awayName)} LIMIT 1),
+                ${tie.homeName}, ${tie.awayName},
+                ${hs}, ${as_}, ${hp}, ${ap}, ${tie.winnerSide}, ${JSON.stringify(tie)})
+        ON CONFLICT (id) DO UPDATE SET
+          home_score = EXCLUDED.home_score, away_score = EXCLUDED.away_score,
+          home_pens = EXCLUDED.home_pens, away_pens = EXCLUDED.away_pens,
+          winner = EXCLUDED.winner, raw = EXCLUDED.raw, last_updated = now()
       `;
-      if (claimed.length > 0) {
-        await sql`DELETE FROM matches WHERE id = ${placeholderId}`;
-      } else {
-        // Tie decided on the draw page but absent from results (pagination
-        // gaps happen) — persist it from draw data so the bracket is complete.
-        const hs = tie.homeScore != null ? Number(tie.homeScore) : null;
-        const as_ = tie.awayScore != null ? Number(tie.awayScore) : null;
-        const hp = tie.homePens != null ? Number(tie.homePens) : null;
-        const ap = tie.awayPens != null ? Number(tie.awayPens) : null;
-        await sql`
-          INSERT INTO matches (id, stage, bracket_slot, status,
-                               home_team_id, away_team_id,
-                               home_placeholder, away_placeholder,
-                               home_score, away_score, home_pens, away_pens, winner, raw)
-          VALUES (${placeholderId}, ${stage}, ${tie.slot}, 'FINISHED',
-                  (SELECT id FROM teams WHERE lower(name) = ${norm(tie.homeName)} LIMIT 1),
-                  (SELECT id FROM teams WHERE lower(name) = ${norm(tie.awayName)} LIMIT 1),
-                  ${tie.homeName}, ${tie.awayName},
-                  ${hs}, ${as_}, ${hp}, ${ap}, ${tie.winnerSide}, ${JSON.stringify(tie)})
-          ON CONFLICT (id) DO UPDATE SET
-            home_score = EXCLUDED.home_score, away_score = EXCLUDED.away_score,
-            home_pens = EXCLUDED.home_pens, away_pens = EXCLUDED.away_pens,
-            winner = EXCLUDED.winner, raw = EXCLUDED.raw, last_updated = now()
-        `;
-      }
     } else {
-      // Check a real match hasn't already claimed this slot (e.g. via fixtures).
-      const existing = await sql`
-        SELECT id FROM matches
-        WHERE stage = ${stage} AND bracket_slot = ${tie.slot} AND id != ${placeholderId}
+      const date = parseDateStr(tie.dateStr);
+      await sql`
+        INSERT INTO matches (id, stage, bracket_slot, utc_date, status, home_placeholder, away_placeholder, raw)
+        VALUES (${placeholderId}, ${stage}, ${tie.slot}, ${date}, 'SCHEDULED', ${tie.homeName}, ${tie.awayName}, ${JSON.stringify(tie)})
+        ON CONFLICT (id) DO UPDATE SET
+          utc_date = COALESCE(EXCLUDED.utc_date, matches.utc_date),
+          raw = EXCLUDED.raw
       `;
-      if (existing.length === 0) {
-        const date = parseDateStr(tie.dateStr);
-        await sql`
-          INSERT INTO matches (id, stage, bracket_slot, utc_date, status, home_placeholder, away_placeholder, raw)
-          VALUES (${placeholderId}, ${stage}, ${tie.slot}, ${date}, 'SCHEDULED', ${tie.homeName}, ${tie.awayName}, ${JSON.stringify(tie)})
-          ON CONFLICT (id) DO UPDATE SET
-            utc_date = COALESCE(EXCLUDED.utc_date, matches.utc_date),
-            raw = EXCLUDED.raw
-        `;
-      }
     }
   }
 
