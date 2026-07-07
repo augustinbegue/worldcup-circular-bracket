@@ -2,7 +2,8 @@
 import { closeBrowser, getBrowser, preparePage } from './browser';
 
 const url =
-  process.argv[2] ?? 'https://www.example.com/football/world/world-championship/results/';
+  process.argv[2] ??
+  `${process.env.SCRAPING_URL ?? 'https://results.example.com/football/world/world-championship'}/results/`;
 const b = await getBrowser();
 const page = await b.newPage();
 await preparePage(page);

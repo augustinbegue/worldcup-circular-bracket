@@ -1,5 +1,8 @@
+// Base tournament URL for the upstream football-results provider.
+// Set SCRAPING_URL in the environment; the default below is a non-functional
+// placeholder so the repo carries no live target.
 export const BASE_URL =
-  process.env.SCRAPING_URL ?? 'https://www.example.com/football/world/world-championship';
+  process.env.SCRAPING_URL ?? 'https://results.example.com/football/world/world-championship';
 
 // Page URLs, relative to BASE_URL.
 export const PAGES = {

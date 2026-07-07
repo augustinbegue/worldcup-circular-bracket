@@ -11,8 +11,9 @@ const MATCH_COLUMNS = `
 
 /**
  * Fill in next-round slots from decided feeders: rows created from the draw
- * page (draw_<stage>_<slot>) have no team ids until example publishes the
- * fixture, but the winner is already known. Winner of slot k takes side k%2.
+ * page (draw_<stage>_<slot>) have no team ids until the upstream provider
+ * publishes the fixture, but the winner is already known. Winner of slot k
+ * takes side k%2.
  */
 function propagateWinners(matches: Match[]): void {
   const byId = new Map(matches.map((m) => [m.id, m]));

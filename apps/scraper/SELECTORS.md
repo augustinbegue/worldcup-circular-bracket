@@ -1,9 +1,10 @@
-# Example DOM selectors (derived 2026-07-03)
+# DOM selectors reference (derived 2026-07-03)
 
-Canonical tournament base: `https://www.example.com/football/world/world-championship`
-(the `/world-cup-2026/` vanity slug serves a broken hub page — do not use it).
+The tournament base URL is provided via the `SCRAPING_URL` environment variable
+(some vanity slugs on the provider serve a broken hub page — prefer the canonical
+league URL).
 
-Pages:
+Pages (relative to the base URL):
 - results: `results/`
 - fixtures: `fixtures/`
 - standings: `standings/SbLsX4y7/standings/`
@@ -56,8 +57,7 @@ Eventless tie: `.bracket__date` (`DD.MM. HH:MM`), `.bracket__town`, `.bracket__v
 
 - Content renders asynchronously after `networkidle2`; wait for
   `.event__match` / `.draw__brackets`.
-- A transient `ERR_CONNECTION_CLOSED` on a core bundle
-  (`static.example.com/res/_fs/build/*.js`) breaks the whole SPA
+- A transient `ERR_CONNECTION_CLOSED` on a core JS bundle breaks the whole SPA
   (`getIdent` TypeError) — retry the page load when content never appears.
 - Raw feed also embedded at `window.cjs.initialFeeds` (¬/÷-delimited) if the
   DOM approach breaks.

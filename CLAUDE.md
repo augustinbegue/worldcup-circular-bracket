@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Live FIFA World Cup 2026 knockout bracket rendered as a circular/radial SVG (trophy at the center, 32 teams on the outer ring). A Bun scraper polls example.com with headless Chromium and writes to Postgres; the SvelteKit site reads from the same database. Deployed at https://wc2026.example.com via the separate GitOps repo `~/projects/perso/infra-config` (ArgoCD, manifests in `k8s/manifests/wc2026/`).
+Live FIFA World Cup 2026 knockout bracket rendered as a circular/radial SVG (trophy at the center, 32 teams on the outer ring). A Bun scraper polls a public football-results website with headless Chromium and writes to Postgres; the SvelteKit site reads from the same database. The scraping target is configured entirely via the `SCRAPING_URL` environment variable and is not committed to the repo.
 
 ## Commands
 
@@ -14,6 +14,7 @@ docker compose up -d postgres        # local Postgres on port 5433
 export DATABASE_URL=postgresql://wc2026:wc2026@localhost:5433/wc2026
 
 bun run migrate                      # apply packages/shared/src/migrations/*.sql
+export SCRAPING_URL=…                 # base tournament URL of the data source
 bun run apps/scraper/src/index.ts backfill    # one-shot full scrape (results+fixtures+draw)
 bun run apps/scraper/src/index.ts daemon      # adaptive polling loop (45s live / 30min idle)
 bun run apps/scraper/src/index.ts dump-html   # save rendered pages to apps/scraper/dumps/ for selector work
@@ -26,7 +27,7 @@ bun test apps/web/src/lib/bracket/layout.test.ts   # layout math unit tests
 bun run apps/web/scripts/seed-fake-bracket.ts      # fake completed bracket for UI work
 ```
 
-Images build from the **repo root** as docker context: `docker build -f apps/web/Dockerfile .`. CI (`.github/workflows/build.yml`) pushes `ghcr.io/augustinbegue/wc2026-{web,scraper}` on pushes to main.
+Images build from the **repo root** as docker context: `docker build -f apps/web/Dockerfile .`. CI (`.github/workflows/build.yml`) pushes the `wc2026-{web,scraper}` images to GHCR on pushes to main.
 
 ## Architecture
 
@@ -38,14 +39,14 @@ Three workspace packages; the database schema is the contract between the two ap
 
 ### Bracket invariants
 
-- Knockout matches are keyed by `(stage, bracket_slot)`; slot order comes from the example draw page (top-to-bottom per round). Winner of match k at stage N lands on **vertex k** of stage N+1 (= parent match ⌊k/2⌋, side k%2). `layout.test.ts` asserts this.
-- Draw-page ties carry no example match id — they join to results rows by (stage, lowercased team names). Undecided ties get placeholder rows with id `draw_<stage>_<slot>`.
+- Knockout matches are keyed by `(stage, bracket_slot)`; slot order comes from the draw page (top-to-bottom per round). Winner of match k at stage N lands on **vertex k** of stage N+1 (= parent match ⌊k/2⌋, side k%2). `layout.test.ts` asserts this.
+- Draw-page ties carry no provider match id — they join to results rows by (stage, lowercased team names). Undecided ties get placeholder rows with id `draw_<stage>_<slot>`.
 
-## Example specifics (read before touching the scraper)
+## Data source specifics (read before touching the scraper)
 
 `apps/scraper/SELECTORS.md` is the DOM reference — keep it updated when selectors change. Key traps, learned the hard way:
 
-- Use the `world-championship` URLs in `config.ts`; the `world-cup-2026` vanity slug is broken.
+- Set the tournament base URL via `SCRAPING_URL`; some vanity slugs on the provider serve broken hub pages, so prefer the canonical league URL.
 - The knockout is filed under league title "World Championship - Play Offs", groups under "World Championship"; `WC_LEAGUE` in `backfill.ts` must match both but exclude "…Qualification…" leagues.
 - Match lists render asynchronously after `networkidle2`, and a transient failed bundle load kills the whole SPA — content waits + retries live in `browser.ts`.
-- Scores/times parse from the rendered DOM; the raw ¬/÷-delimited feed (`window.cjs.initialFeeds`, `global.example.ninja/2/x/feed/` with `x-fsign: REDACTED`) is the documented fallback if the DOM breaks.
+- Scores/times parse from the rendered DOM; a raw JSON feed embedded in the page (`window.cjs.initialFeeds`) is the documented fallback if the DOM breaks.
